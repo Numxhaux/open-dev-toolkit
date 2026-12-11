@@ -432,6 +432,29 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertIn("line 4", result.stderr)
     
+    def test_jsonl_to_json_rejects_nonstandard_numbers(self):
+        for token in ("NaN", "Infinity", "-Infinity"):
+            for record in (token, f'{{"value": {token}}}', f'[{{"values": [1, {token}]}}]'):
+                with self.subTest(record=record):
+                    source = '{"valid": 1}\n\n' + record + "\n"
+                    result = cli("jsonl-to-json", "-", input_text=source)
+
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("line 3", result.stderr)
+                    self.assertIn(token, result.stderr)
+
+    def test_jsonl_to_json_preserves_finite_numbers_and_strings(self):
+        source = '[0, -1.5, 2e3, 1e300, "NaN", "Infinity", "-Infinity"]\n\n'
+        result = cli("jsonl-to-json", "-", input_text=source)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(
+            json.loads(result.stdout),
+            [[0, -1.5, 2000, 1e300, "NaN", "Infinity", "-Infinity"]],
+        )
+
     def test_jsonl_to_json_utf8_input(self):
         source = '{"name": "José"}\n{"name": "Zoë"}\n'
         result = cli("jsonl-to-json", "-", input_text=source)
